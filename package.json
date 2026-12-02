@@ -1,0 +1,17 @@
+{
+  "name": "one-more-run-private-lobbies",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ONE MORE RUN multiplayer server with private rooms for up to 10 players",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  }
+}
