@@ -1,50 +1,47 @@
-# ONE MORE RUN — Keyboard Arena
+# ONE MORE RUN — Keyboard & Touch Arena
 
-A bright third-person arena shooter with keyboard-only controls, private rooms for up to 10 players, a larger multi-district map, a skin armory and credits.
+A browser-based third-person arena shooter with keyboard and iPad touchscreen controls.
 
 ## Controls
 
+### iPad / touchscreen
+- Left virtual joystick: move
+- Drag the right side of the screen: aim / turn camera
+- Hold **FIRE**: shoot continuously
+- **JUMP**, **DASH**, **RELOAD**, **WEAPON**, **OPEN**: touch buttons
+- Top-left **EXIT**: pause, resume or leave the match
+
+### Keyboard
 - WASD: move
 - Arrow keys: aim
-- F: hold to fire (Z/J also work as fallback)
+- F: hold to fire (Z/J also work)
 - Space: jump
 - Shift: dash
-- E: EMP in solo mode
+- E: open a nearby supply chest in Battle Royale, EMP in the duel
 - X: reload
 - 1–4: switch weapons
+- Escape: pause / exit
 
-## Map and skins
+## Game modes
 
-The expanded map includes Neon Market, Skyline, Garden Hub, Sunset Depot, a central plaza, crystal landmarks, street lights, cover routes and collision-aware buildings.
+- Solo duel against the original rival bot.
+- Battle Royale against 8 AI rivals: loot crates, upgrade weapons, collect health and credits, and survive the shrinking storm circle. Last survivor wins.
+- Private online rooms for 2–10 players with room codes, invite links and PvP scoreboards.
 
-Seven starter skins are included in the armory. Guest credits, unlocked skins and the equipped skin are saved in this browser using local storage. Send custom skin artwork in the ChatGPT conversation; new designs can be added to the catalog as new skins.
+## Map and loot
 
-## Private online lobbies
+The expanded island is approximately 176×176 game units. It includes four themed districts, outposts, additional buildings, cover routes, trees, streetlights, crystals and 12 supply chests in Battle Royale. Chests can contain ammunition, healing, shield, a better weapon or guest credits.
 
-1. Open the public website in Safari, Chrome or Edge.
-2. Enter a player name and press **CREATE LOBBY**.
-3. Share the six-character room code or the invite link.
-4. Friends open the same website and enter the code (invite links prefill it).
-5. The host starts the match. Rooms allow 2–10 players.
+## Skins and progress
 
-## Cloud accounts and cross-device progress
+The Armory has seven selectable skins and a guest credit system. Guest credits, unlocked skins and the equipped skin are saved in this browser on this device. No paid database is required for guest progress. Cloud account login requires a persistent PostgreSQL database and is intentionally not enabled by default.
 
-Cloud accounts use PostgreSQL. Set these environment variables on the Node service:
+## Run locally
 
-- `DATABASE_URL`: Render Postgres internal connection string
-- `SESSION_SECRET`: a long random secret used to sign login cookies
-- `NODE_ENV=production`
+Node.js 18+:
 
-The server creates the account and skin-inventory tables at startup. Passwords are bcrypt-hashed, login cookies are HttpOnly, and skin purchases are checked and charged server-side. Account endpoints are available under `/api/account/*`.
+- `npm install`
+- `npm start`
+- Open `http://localhost:3000`
 
-Until a persistent database is connected, account sign-up/login is intentionally unavailable and the armory remains in guest mode. Guest progress is device/browser-local and does not sync to another device.
-
-## Deploy
-
-Node.js 18+ web service:
-
-- Build: `npm install`
-- Start: `npm start`
-- Health check: `/health`
-
-Three.js is loaded from jsDelivr. Socket.IO provides the private rooms and live player sync.
+Three.js is loaded from jsDelivr and Socket.IO is served by the Node app.
