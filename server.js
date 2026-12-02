@@ -58,7 +58,7 @@ app.post('/api/account/register',authLimiter,requireDatabase,async(req,res)=>{
  try{
   const username=String(req.body?.username||'').trim(),email=String(req.body?.email||'').trim().toLowerCase(),password=String(req.body?.password||'');
   if(!/^[a-zA-Z0-9_]{3,16}$/.test(username))return res.status(400).json({error:'Username must be 3–16 letters, numbers or underscores.'});
-  if(!/^\\S+@\\S+\\.\\S+$/.test(email)||email.length>254)return res.status(400).json({error:'Enter a valid email address.'});
+  if(!/^\S+@\S+\.\S+$/.test(email)||email.length>254)return res.status(400).json({error:'Enter a valid email address.'});
   if(password.length<8||password.length>72)return res.status(400).json({error:'Password must be 8–72 characters.'});
   const hash=await bcrypt.hash(password,12),created=await pool.query('INSERT INTO omr_users(username,email,password_hash,coins,equipped_skin) VALUES($1,$2,$3,200,$4) RETURNING id',[username,email,hash,'rookie']);
   const id=created.rows[0].id;await pool.query('INSERT INTO omr_user_skins(user_id,skin_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[id,'rookie']);setSessionCookie(res,id);res.json({ok:true,profile:await accountProfile(id)});
