@@ -1,7 +1,7 @@
 name: Validate game
 on:
   push:
-    branches: [main, feature/map-skins-progression]
+    branches: [main, feature/ipad-battle-royale]
   pull_request:
     branches: [main]
 jobs:
