@@ -422,7 +422,7 @@ function setupLobby(){
   document.getElementById('leaveLobby').addEventListener('click',leaveOnlineRoom);
   startMatchBtn.addEventListener('click',()=>{if(lobbyHost&&socket?.connected)socket.emit('startMatch',res=>{if(res&&!res.ok)roomStatusEl.textContent=res.error||'Could not start match.';});});
   if(!socket){roomStatusEl.textContent='Solo mode works offline. For private lobbies open the game through the included Node server, not by double-clicking the HTML file.';return;}
-  socket.on('connect',()=>{roomStatusEl.textContent='Game server connected. Create a lobby or enter a room code.';const inviteRoom=new URLSearchParams(location.search).get('room');if(inviteRoom&&!inLobby){document.getElementById('joinCode').value=inviteRoom.toUpperCase().slice(0,6);playerName=document.getElementById('playerName').value.trim().slice(0,16)||'Player';socket.emit('joinRoom',{name:playerName,code:inviteRoom.toUpperCase().slice(0,6)},joinResponse);}});
+  socket.on('connect',()=>{if(cloudProfile||activeSkinId)socket.emit('setCosmetics',{skin:activeSkinId});roomStatusEl.textContent='Game server connected. Create a lobby or enter a room code.';const inviteRoom=new URLSearchParams(location.search).get('room');if(inviteRoom&&!inLobby){document.getElementById('joinCode').value=inviteRoom.toUpperCase().slice(0,6);playerName=document.getElementById('playerName').value.trim().slice(0,16)||'Player';socket.emit('joinRoom',{name:playerName,code:inviteRoom.toUpperCase().slice(0,6)},joinResponse);}});
   socket.on('connect_error',()=>{roomStatusEl.textContent='Server not reachable. Start or deploy the game server first.';});
   socket.on('roomState',renderLobby);
   socket.on('matchStarted',data=>enterMultiplayerMatch(data.players||[]));
