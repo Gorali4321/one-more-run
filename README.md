@@ -1,37 +1,50 @@
 # ONE MORE RUN — Keyboard Arena
 
-Browser game with solo bot mode and private online rooms for up to 10 players.
+A bright third-person arena shooter with keyboard-only controls, private rooms for up to 10 players, a larger multi-district map, a skin armory and credits.
 
 ## Controls
 
 - WASD: move
 - Arrow keys: aim
-- **F**: hold to fire (Z/J also work as fallback)
+- F: hold to fire (Z/J also work as fallback)
 - Space: jump
 - Shift: dash
 - E: EMP in solo mode
 - X: reload
 - 1–4: switch weapons
 
-## Private online lobby
+## Map and skins
 
-1. Open the public website URL in Safari, Chrome or Edge.
+The expanded map includes Neon Market, Skyline, Garden Hub, Sunset Depot, a central plaza, crystal landmarks, street lights, cover routes and collision-aware buildings.
+
+Seven starter skins are included in the armory. Guest credits, unlocked skins and the equipped skin are saved in this browser using local storage. Send custom skin artwork in the ChatGPT conversation; new designs can be added to the catalog as new skins.
+
+## Private online lobbies
+
+1. Open the public website in Safari, Chrome or Edge.
 2. Enter a player name and press **CREATE LOBBY**.
-3. Share the six-character room code or press **COPY INVITE LINK** / **SHARE**.
-4. Friends open the same website URL. Invite links fill the room code automatically; otherwise they enter it and press **JOIN**.
-5. The host presses **START MATCH**. A room requires at least two players and allows at most **10**.
+3. Share the six-character room code or the invite link.
+4. Friends open the same website and enter the code (invite links prefill it).
+5. The host starts the match. Rooms allow 2–10 players.
 
-The server synchronizes player positions, handles PvP damage, kill/death scores and respawns. Solo vs bot remains available from the home screen.
+## Cloud accounts and cross-device progress
+
+Cloud accounts use PostgreSQL. Set these environment variables on the Node service:
+
+- `DATABASE_URL`: Render Postgres internal connection string
+- `SESSION_SECRET`: a long random secret used to sign login cookies
+- `NODE_ENV=production`
+
+The server creates the account and skin-inventory tables at startup. Passwords are bcrypt-hashed, login cookies are HttpOnly, and skin purchases are checked and charged server-side. Account endpoints are available under `/api/account/*`.
+
+Until a persistent database is connected, account sign-up/login is intentionally unavailable and the armory remains in guest mode. Guest progress is device/browser-local and does not sync to another device.
 
 ## Deploy
 
-This is a Node.js web service with Socket.IO (WebSockets):
+Node.js 18+ web service:
 
-- Build command: `npm install`
-- Start command: `npm start`
+- Build: `npm install`
+- Start: `npm start`
 - Health check: `/health`
-- Node.js: 18+
 
-The included `render.yaml` describes the service. When deployed, send your friends the same `https://...` website URL; they do not need to install anything. They join each other with the in-game code.
-
-Three.js is loaded from jsDelivr, so the browser needs internet access. This project is intended for casual private matches; the client currently reports its locally calculated hit targets to the server, so it is not an anti-cheat competitive backend.
+Three.js is loaded from jsDelivr. Socket.IO provides the private rooms and live player sync.
