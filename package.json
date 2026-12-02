@@ -5,7 +5,8 @@
   "description": "ONE MORE RUN multiplayer server with private rooms for up to 10 players",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --check server.js && node scripts/check-client.js"
   },
   "engines": {
     "node": ">=18"
