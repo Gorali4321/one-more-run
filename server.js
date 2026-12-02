@@ -258,9 +258,9 @@ io.on('connection', socket => {
     if (!room || room.phase !== 'playing' || !p || p.health <= 0) return;
     const finite = value => Number.isFinite(Number(value)) ? Number(value) : 0;
     p.state = {
-      x: Math.max(-62, Math.min(62, finite(state.x))),
+      x: Math.max(-82, Math.min(82, finite(state.x))),
       y: Math.max(0, Math.min(8, finite(state.y))),
-      z: Math.max(-62, Math.min(62, finite(state.z))),
+      z: Math.max(-82, Math.min(82, finite(state.z))),
       yaw: finite(state.yaw),
       pitch: Math.max(-0.7, Math.min(0.7, finite(state.pitch))),
     };
