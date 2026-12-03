@@ -17,5 +17,9 @@ const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);
 const seen = new Set();
 for (const id of ids) { if (seen.has(id)) throw new Error('Duplicate HTML id: '+id); seen.add(id); }
 if (!server.includes('const MAX_PLAYERS = 10')) throw new Error('Server room cap is not 10.');
+const requiredClientNet = ['MULTIPLAYER_SESSION_KEY','resumeMultiplayerSession(saved)','socket.io.on(\'reconnect_attempt\'','socket.timeout(10000).emit(\'startMatch\',(timeoutError,res)=>'];
+for (const token of requiredClientNet) if (!html.includes(token)) throw new Error('Missing multiplayer client feature: '+token);
+const requiredServerNet = ['ROOM_RECONNECT_GRACE_MS','socket.on(\'resumeRoom\'','holdRoomForReconnect(socket)','resumeToken: crypto.randomBytes(32).toString(\'hex\')','connected: p.connected !== false'];
+for (const token of requiredServerNet) if (!server.includes(token)) throw new Error('Missing multiplayer server feature: '+token);
 new vm.Script(server, { filename: 'server.js' });
-console.log('Client/server syntax, mobile controls, BR, chests and lobby checks: OK');
+console.log('Client/server syntax, touch layout, BR, chests, 10-player lobby and reconnect checks: OK');

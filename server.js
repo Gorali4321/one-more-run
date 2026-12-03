@@ -16,6 +16,9 @@ const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: true, methods: ['GET', 'POST'] },
   maxHttpBufferSize: 1e5,
+  pingInterval: 25000,
+  pingTimeout: 60000,
+  connectTimeout: 60000,
 });
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -27,6 +30,7 @@ const SESSION_COOKIE = 'omr_session';
 const SKIN_CATALOG = { rookie:{price:0}, neon:{price:250}, sunset:{price:350}, arctic:{price:400}, toxic:{price:500}, royal:{price:750}, galaxy:{price:1000} };
 const authLimiter = rateLimit({ windowMs: 15*60*1000, limit: 15, standardHeaders: true, legacyHeaders: false });
 const MAX_PLAYERS = 10;
+const ROOM_RECONNECT_GRACE_MS = 2 * 60 * 1000;
 const rooms = new Map();
 const socketRooms = new Map();
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -129,6 +133,7 @@ function publicPlayer(p) {
     deaths: p.deaths,
     health: p.health,
     spawnIndex: p.spawnIndex,
+    connected: p.connected !== false,
     ...(p.state || {}),
   };
 }
@@ -143,6 +148,24 @@ function roomView(room) {
 function emitRoom(room) {
   io.to(room.code).emit('roomState', roomView(room));
 }
+function chooseConnectedHost(room) {
+  const next = [...room.players.entries()].find(([, player]) => player.connected !== false);
+  if (next) room.hostId = next[0];
+  else if (room.players.size) room.hostId = room.players.keys().next().value;
+}
+function removeRoomPlayer(room, playerId, reason = 'A player left the room.') {
+  const player = room.players.get(playerId);
+  if (!player) return;
+  if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
+  room.players.delete(playerId);
+  if (room.players.size === 0) {
+    rooms.delete(room.code);
+    return;
+  }
+  if (room.hostId === playerId) chooseConnectedHost(room);
+  io.to(room.code).emit('playerLeft', { id: playerId, message: reason });
+  emitRoom(room);
+}
 function leaveCurrentRoom(socket, reason = 'A player left the room.') {
   const code = socketRooms.get(socket.id);
   if (!code) return;
@@ -150,13 +173,25 @@ function leaveCurrentRoom(socket, reason = 'A player left the room.') {
   const room = rooms.get(code);
   socket.leave(code);
   if (!room) return;
-  room.players.delete(socket.id);
-  if (room.players.size === 0) {
-    rooms.delete(code);
-    return;
-  }
-  if (room.hostId === socket.id) room.hostId = room.players.keys().next().value;
-  io.to(code).emit('playerLeft', { id: socket.id, message: reason });
+  removeRoomPlayer(room, socket.id, reason);
+}
+function holdRoomForReconnect(socket) {
+  const code = socketRooms.get(socket.id);
+  if (!code) return;
+  socketRooms.delete(socket.id);
+  const room = rooms.get(code);
+  if (!room) return;
+  const player = room.players.get(socket.id);
+  if (!player) return;
+  player.connected = false;
+  player.disconnectTimer = setTimeout(() => {
+    const currentRoom = rooms.get(code);
+    const currentPlayer = currentRoom?.players.get(socket.id);
+    if (!currentPlayer || currentPlayer.resumeToken !== player.resumeToken || currentPlayer.connected !== false) return;
+    removeRoomPlayer(currentRoom, socket.id, player.name + ' did not reconnect.');
+  }, ROOM_RECONNECT_GRACE_MS);
+  player.disconnectTimer.unref?.();
+  if (room.hostId === socket.id) chooseConnectedHost(room);
   emitRoom(room);
 }
 function emitScoreboard(room) {
@@ -176,6 +211,9 @@ io.on('connection', socket => {
     const code = makeCode();
     const player = {
       id: socket.id,
+      resumeToken: crypto.randomBytes(32).toString('hex'),
+      connected: true,
+      disconnectTimer: null,
       accountId: socket.data.accountId || null,
       skin: socket.data.skinId || 'rookie',
       name: cleanName(payload.name),
@@ -190,7 +228,7 @@ io.on('connection', socket => {
     rooms.set(code, room);
     socketRooms.set(socket.id, code);
     socket.join(code);
-    callback({ ok: true, ...roomView(room) });
+    callback({ ok: true, resumeToken: player.resumeToken, ...roomView(room) });
     emitRoom(room);
   });
 
@@ -203,6 +241,9 @@ io.on('connection', socket => {
     leaveCurrentRoom(socket, 'A player moved to another room.');
     const player = {
       id: socket.id,
+      resumeToken: crypto.randomBytes(32).toString('hex'),
+      connected: true,
+      disconnectTimer: null,
       accountId: socket.data.accountId || null,
       skin: socket.data.skinId || 'rookie',
       name: cleanName(payload.name),
@@ -216,8 +257,35 @@ io.on('connection', socket => {
     room.players.set(socket.id, player);
     socketRooms.set(socket.id, code);
     socket.join(code);
-    callback({ ok: true, ...roomView(room) });
+    if (!room.players.has(room.hostId) || room.players.get(room.hostId)?.connected === false) room.hostId = socket.id;
+    callback({ ok: true, resumeToken: player.resumeToken, ...roomView(room) });
     emitRoom(room);
+  });
+
+  socket.on('resumeRoom', (payload = {}, callback = () => {}) => {
+    const code = String(payload.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    const resumeToken = String(payload.resumeToken || '');
+    const room = rooms.get(code);
+    if (!room || !resumeToken) return callback({ ok: false, error: 'This room expired. Create a new lobby.' });
+    const entry = [...room.players.entries()].find(([, player]) => player.resumeToken === resumeToken);
+    if (!entry) return callback({ ok: false, error: 'This room session expired. Create a new lobby.' });
+    const [oldSocketId, player] = entry;
+    if (player.connected !== false && oldSocketId !== socket.id) {
+      return callback({ ok: false, error: 'This player session is already connected on another tab.' });
+    }
+    if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
+    room.players.delete(oldSocketId);
+    player.id = socket.id;
+    player.connected = true;
+    player.disconnectTimer = null;
+    room.players.set(socket.id, player);
+    if (room.hostId === oldSocketId) room.hostId = socket.id;
+    socketRooms.set(socket.id, code);
+    socket.join(code);
+    if (room.phase === 'playing' && player.health <= 0) player.health = 100;
+    callback({ ok: true, resumeToken: player.resumeToken, ...roomView(room) });
+    emitRoom(room);
+    if (room.phase === 'playing') emitScoreboard(room);
   });
 
   socket.on('startMatch', (callback = () => {}) => {
@@ -226,7 +294,14 @@ io.on('connection', socket => {
     if (!room) return callback({ ok: false, error: 'You are not in a lobby.' });
     if (room.hostId !== socket.id) return callback({ ok: false, error: 'Only the host can start the match.' });
     if (room.phase !== 'lobby') return callback({ ok: false, error: 'The match is already running.' });
-    if (room.players.size < 2) return callback({ ok: false, error: 'Invite at least one friend before starting.' });
+    for (const [id, player] of [...room.players.entries()]) {
+      if (player.connected === false) {
+        if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
+        room.players.delete(id);
+        io.to(room.code).emit('playerLeft', { id, message: player.name + ' was removed before the match started.' });
+      }
+    }
+    if (room.players.size < 2) return callback({ ok: false, error: 'At least two players must be connected. Ask your friend to rejoin.' });
     room.phase = 'playing';
     const total = room.players.size;
     [...room.players.values()].forEach((p, index) => {
@@ -302,24 +377,26 @@ io.on('connection', socket => {
         target.deaths += 1;
         if(shooter.accountId&&pool){pool.query('UPDATE omr_users SET coins=coins+60,total_kills=total_kills+1 WHERE id=$1 RETURNING coins',[shooter.accountId]).then(r=>io.to(shooter.id).emit('accountWallet',{coins:r.rows[0]?.coins??0,reward:60})).catch(error=>console.error('Could not save player reward',error));}
         emitScoreboard(room);
-        const deadId = target.id;
+        const deadToken = target.resumeToken;
         const deadCode = room.code;
         setTimeout(() => {
           const liveRoom = rooms.get(deadCode);
-          const liveTarget = liveRoom?.players.get(deadId);
-          if (!liveRoom || liveRoom.phase !== 'playing' || !liveTarget) return;
+          if (!liveRoom || liveRoom.phase !== 'playing') return;
+          const entry = [...liveRoom.players.entries()].find(([, candidate]) => candidate.resumeToken === deadToken);
+          if (!entry) return;
+          const [currentId, liveTarget] = entry;
           liveTarget.health = 100;
           const playersNow = [...liveRoom.players.values()];
-          liveTarget.spawnIndex = Math.max(0, playersNow.findIndex(x => x.id === deadId));
+          liveTarget.spawnIndex = Math.max(0, playersNow.findIndex(x => x.resumeToken === deadToken));
           const pos = spawnPoint(liveTarget.spawnIndex, playersNow.length);
           liveTarget.state = { ...pos, yaw: Math.atan2(-pos.x, -pos.z), pitch: 0 };
           io.to(deadCode).emit('playerRespawned', {
-            id: deadId,
+            id: currentId,
             spawnIndex: liveTarget.spawnIndex,
             playerCount: playersNow.length,
           });
           io.to(deadCode).emit('playerState', {
-            id: liveTarget.id,
+            id: currentId,
             name: liveTarget.name,
             health: 100,
             spawnIndex: liveTarget.spawnIndex,
@@ -331,7 +408,7 @@ io.on('connection', socket => {
   });
 
   socket.on('leaveRoom', () => leaveCurrentRoom(socket));
-  socket.on('disconnect', () => leaveCurrentRoom(socket));
+  socket.on('disconnect', () => holdRoomForReconnect(socket));
 });
 
 async function boot(){
