@@ -701,7 +701,7 @@ function setupLobby(){
   document.getElementById('leaveLobby').addEventListener('click',leaveOnlineRoom);
   startMatchBtn.addEventListener('click',()=>{
     if(!lobbyHost||!socket?.connected){roomStatusEl.textContent='Only the connected host can start the match.';return;}
-    socket.timeout(10000).emit('startMatch',res=>{if(!res?.ok)roomStatusEl.textContent=res?.error||'Could not start the match. Check that at least two players are connected.';});
+    socket.timeout(10000).emit('startMatch',(timeoutError,res)=>{if(timeoutError)roomStatusEl.textContent='Server did not confirm the start. Check the connection.';else if(!res?.ok)roomStatusEl.textContent=res?.error||'Could not start the match. Check that at least two players are connected.';});
   });
   if(!socket){roomStatusEl.textContent='Multiplayer server connection unavailable. Solo mode still works.';return;}
   socket.on('connect',()=>{
