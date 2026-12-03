@@ -478,7 +478,7 @@ function makeArena(){
 }
 function init(){
   if(!window.THREE){document.getElementById('menuSub').textContent='The 3D engine could not load. Check your internet connection and reload.';statusEl.textContent='3D ENGINE NOT LOADED';return false;}
-  renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.setSize(innerWidth,innerHeight,false);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
+  renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});const touchDevice=!!(navigator.maxTouchPoints>0||('ontouchstart'in window));renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,touchDevice?1.1:1.5));renderer.setSize(innerWidth,innerHeight,false);renderer.shadowMap.enabled=!touchDevice;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
   camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,320);clock=new THREE.Clock();makeArena();addEvents();return true;
 }
 function addEvents(){
@@ -568,7 +568,12 @@ function damageBot(amount,hitPoint,critical=false){
   if(bot.userData.hp<=0){roundPending=true;score[0]++;scoreEl.textContent=score.join(' — ');awardPoints(40,'bot elimination');flash('ELIMINATION · ROUND '+round);round++;setTimeout(()=>{if(score[0]>=5)finishMatch(true);else resetRound();},650);}
 }
 function finishMatch(win){running=false;paused=false;battleRoyale=false;document.getElementById('touchControls').classList.add('hidden');document.getElementById('pauseButton').style.display='none';document.getElementById('pauseModal').classList.add('hidden');fireHeld=false;enemyShots.forEach(s=>scene.remove(s.mesh));enemyShots.length=0;menu.style.display='grid';document.querySelector('.title').innerHTML=win?'VICTORY<br>ARENA':'MATCH<br>OVER';document.getElementById('menuSub').textContent=win?'You won the duel. Press Enter to play again.':'The rival won this match. Press Enter to challenge again.';start.textContent='REMATCH';statusEl.textContent=win?'MATCH WON':'MATCH OVER';}
-function jump(){jumpVel=8.2;onGround=false;flash('JUMP');}
+let jumpCooldown=0;
+function jump(){
+  // Only launch from the floor; repeated taps cannot refresh upward velocity.
+  if(!running||paused||!onGround||jumpCooldown>0)return false;
+  jumpVel=8.2;onGround=false;jumpCooldown=.18;flash('JUMP');return true;
+}
 function dash(){const d=moveDir();if(!d.lengthSq())d.copy(forward());moveWithCollision(player,d.x*4.6,d.z*4.6,.5);dashCd=1.0;flash('DASH');}
 function emp(){bot.userData.stun=1.1;empCd=5;flash('EMP · RIVAL STUNNED');}
 function moveDir(){const f=forward(),r=right(),v=V();if(keys.KeyW)v.add(f);if(keys.KeyS)v.sub(f);if(keys.KeyD)v.add(r);if(keys.KeyA)v.sub(r);if(touchMoveX)v.addScaledVector(r,touchMoveX);if(touchMoveY)v.addScaledVector(f,touchMoveY);if(v.lengthSq())v.normalize();return v;}
@@ -595,7 +600,7 @@ function botAI(dt){
   if(bot.userData.stun>0){bot.userData.stun-=dt;return;}
   const dx=player.position.x-bot.position.x,dz=player.position.z-bot.position.z,dist=Math.hypot(dx,dz),ang=Math.atan2(dx,-dz);bot.rotation.y=-ang;
   bot.userData.pathTimer=(bot.userData.pathTimer||0)-dt;
-  if(bot.userData.pathTimer<=0){bot.userData.pathTimer=.85;bot.userData.path=findBotPath();}
+  if(bot.userData.pathTimer<=0){bot.userData.pathTimer=1.35;bot.userData.path=findBotPath();}
   let target=bot.userData.path?.[0],vx=0,vz=0;
   if(target){const tx=target[0]-bot.position.x,tz=target[1]-bot.position.z,td=Math.hypot(tx,tz);if(td<1.1){bot.userData.path.shift();target=bot.userData.path?.[0];}if(target){const l=Math.hypot(target[0]-bot.position.x,target[1]-bot.position.z)||1;vx=(target[0]-bot.position.x)/l;vz=(target[1]-bot.position.z)/l;}}
   // Give the bot a deliberate pause at a mid-range firing distance; it doesn't rush the player.
@@ -621,6 +626,7 @@ function updateCamera(dt,instant=false){
 function animatePerson(person,dt,moving){const w=moving?Math.sin(walkTime*10)*.55:0;person.userData.legL.rotation.x=w;person.userData.legR.rotation.x=-w;person.userData.armL.rotation.x=-w*.45;person.userData.armR.rotation.x=w*.3;person.userData.aimPivot.rotation.x=aimPitch;person.position.y+=0;}
 function update(dt){
   if(!running||paused)return;
+  jumpCooldown=Math.max(0,jumpCooldown-dt);
   fireCd=Math.max(0,fireCd-dt);dashCd=Math.max(0,dashCd-dt);empCd=Math.max(0,empCd-dt);
   if(reloadTimer>0){reloadTimer-=dt;if(reloadTimer<=0){ammo=weapons[weapon].mag;updateAmmo();flash('RELOADED');}}
   const fine=keys.ControlLeft||keys.ControlRight,yawSpeed=fine?.42:1.65,pitchSpeed=fine?.38:1.12;
