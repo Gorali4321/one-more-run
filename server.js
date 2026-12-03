@@ -257,6 +257,7 @@ io.on('connection', socket => {
     room.players.set(socket.id, player);
     socketRooms.set(socket.id, code);
     socket.join(code);
+    if (!room.players.has(room.hostId) || room.players.get(room.hostId)?.connected === false) room.hostId = socket.id;
     callback({ ok: true, resumeToken: player.resumeToken, ...roomView(room) });
     emitRoom(room);
   });
