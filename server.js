@@ -16,6 +16,9 @@ const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: true, methods: ['GET', 'POST'] },
   maxHttpBufferSize: 1e5,
+  pingInterval: 25000,
+  pingTimeout: 60000,
+  connectTimeout: 60000,
 });
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -278,6 +281,7 @@ io.on('connection', socket => {
     if (room.hostId === oldSocketId) room.hostId = socket.id;
     socketRooms.set(socket.id, code);
     socket.join(code);
+    if (room.phase === 'playing' && player.health <= 0) player.health = 100;
     callback({ ok: true, resumeToken: player.resumeToken, ...roomView(room) });
     emitRoom(room);
     if (room.phase === 'playing') emitScoreboard(room);
@@ -372,24 +376,26 @@ io.on('connection', socket => {
         target.deaths += 1;
         if(shooter.accountId&&pool){pool.query('UPDATE omr_users SET coins=coins+60,total_kills=total_kills+1 WHERE id=$1 RETURNING coins',[shooter.accountId]).then(r=>io.to(shooter.id).emit('accountWallet',{coins:r.rows[0]?.coins??0,reward:60})).catch(error=>console.error('Could not save player reward',error));}
         emitScoreboard(room);
-        const deadId = target.id;
+        const deadToken = target.resumeToken;
         const deadCode = room.code;
         setTimeout(() => {
           const liveRoom = rooms.get(deadCode);
-          const liveTarget = liveRoom?.players.get(deadId);
-          if (!liveRoom || liveRoom.phase !== 'playing' || !liveTarget) return;
+          if (!liveRoom || liveRoom.phase !== 'playing') return;
+          const entry = [...liveRoom.players.entries()].find(([, candidate]) => candidate.resumeToken === deadToken);
+          if (!entry) return;
+          const [currentId, liveTarget] = entry;
           liveTarget.health = 100;
           const playersNow = [...liveRoom.players.values()];
-          liveTarget.spawnIndex = Math.max(0, playersNow.findIndex(x => x.id === deadId));
+          liveTarget.spawnIndex = Math.max(0, playersNow.findIndex(x => x.resumeToken === deadToken));
           const pos = spawnPoint(liveTarget.spawnIndex, playersNow.length);
           liveTarget.state = { ...pos, yaw: Math.atan2(-pos.x, -pos.z), pitch: 0 };
           io.to(deadCode).emit('playerRespawned', {
-            id: deadId,
+            id: currentId,
             spawnIndex: liveTarget.spawnIndex,
             playerCount: playersNow.length,
           });
           io.to(deadCode).emit('playerState', {
-            id: liveTarget.id,
+            id: currentId,
             name: liveTarget.name,
             health: 100,
             spawnIndex: liveTarget.spawnIndex,
