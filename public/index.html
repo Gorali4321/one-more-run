@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="de">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>ONE MORE RUN — Shooting Fixed</title>
 <style>
 :root{color-scheme:dark;--cyan:#68f0df;--pink:#ff83bd;--yellow:#ffe08a;--ink:#f4f8ff;--muted:#a9bdd5}
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bd4ef;color:var(--ink);font-family:Inter,system-ui,Arial,sans-serif}
+*{box-sizing:border-box}html,body{touch-action:none;overscroll-behavior:none;-webkit-text-size-adjust:100%;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;margin:0;width:100%;height:100%;overflow:hidden;background:#9bd4ef;color:var(--ink);font-family:Inter,system-ui,Arial,sans-serif}
 canvas{display:block;width:100%;height:100%}#hud{position:fixed;inset:0;pointer-events:none;z-index:2}
 .top{position:absolute;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
 .card{background:linear-gradient(145deg,#10233be8,#1b3150dc);border:1px solid #ffffff3b;border-radius:15px;padding:10px 13px;backdrop-filter:blur(12px);box-shadow:0 12px 32px #18314b44,inset 0 1px #ffffff20}
@@ -365,17 +365,41 @@ function closeTouchLayoutEditor(){
  else if(touchLayoutWasRunning){paused=false;document.getElementById('pauseModal').classList.add('hidden');}
  else{paused=false;if(!touchLayoutControlsWereVisible)controls.classList.add('hidden');document.getElementById('pauseModal').classList.add('hidden');}
 }
+// Disable iPad Safari page zoom gestures while using the game canvas or touch HUD.
+let lastGameTouchEnd=0;
+function preventSafariGameZoom(){
+ const stopGesture=e=>e.preventDefault();
+ ['gesturestart','gesturechange','gestureend'].forEach(type=>document.addEventListener(type,stopGesture,{passive:false}));
+ document.addEventListener('touchend',e=>{
+  if(!e.target?.closest?.('#touchControls,canvas'))return;
+  const now=Date.now();if(now-lastGameTouchEnd<320)e.preventDefault();lastGameTouchEnd=now;
+ },{passive:false});
+}
 function setupTouchControls(){
  const controls=document.getElementById('touchControls'),stick=document.getElementById('touchStick'),knob=document.getElementById('stickKnob'),look=document.getElementById('touchLookZone'),axis=v=>Math.max(-1,Math.min(1,v));
+ preventSafariGameZoom();
  initializeTouchLayout();
+ let stickTap=null;
  function updateStick(e){
   const r=stick.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),max=Math.max(14,(r.width-knob.offsetWidth)/2-5),len=Math.hypot(dx,dy),scale=len>max?max/len:1;
   touchMoveX=axis(dx*scale/max);touchMoveY=axis(-dy*scale/max);knob.style.transform='translate('+dx*scale+'px,'+dy*scale+'px)';
  }
- stick.addEventListener('pointerdown',e=>{e.preventDefault();touchStickPointer=e.pointerId;stick.setPointerCapture(e.pointerId);updateStick(e);});
- stick.addEventListener('pointermove',e=>{if(e.pointerId===touchStickPointer){e.preventDefault();updateStick(e);}});
- const resetStick=e=>{if(e.pointerId===touchStickPointer){touchStickPointer=null;touchMoveX=touchMoveY=0;knob.style.transform='translate(0,0)';}};
- stick.addEventListener('pointerup',resetStick);stick.addEventListener('pointercancel',resetStick);
+ stick.addEventListener('pointerdown',e=>{
+  e.preventDefault();touchStickPointer=e.pointerId;stick.setPointerCapture(e.pointerId);
+  const r=stick.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),radius=Math.min(r.width,r.height)*.5;
+  // A short tap near the centre jumps; a dragged press continues to steer.
+  stickTap={pointerId:e.pointerId,x:e.clientX,y:e.clientY,started:Date.now(),center:Math.hypot(dx,dy)<=radius*.24,moved:false};
+  updateStick(e);
+ });
+ stick.addEventListener('pointermove',e=>{if(e.pointerId===touchStickPointer){e.preventDefault();updateStick(e);if(stickTap&&Math.hypot(e.clientX-stickTap.x,e.clientY-stickTap.y)>18)stickTap.moved=true;}});
+ const finishStick=(e,allowJump)=>{
+  if(e.pointerId!==touchStickPointer)return;
+  const tap=stickTap;touchStickPointer=null;stickTap=null;touchMoveX=touchMoveY=0;knob.style.transform='translate(0,0)';
+  if(allowJump&&tap&&tap.center&&!tap.moved&&Date.now()-tap.started<450&&running&&!paused&&!touchLayoutEditing)jump();
+ };
+ stick.addEventListener('pointerup',e=>finishStick(e,true));
+ stick.addEventListener('pointercancel',e=>finishStick(e,false));
+ stick.addEventListener('lostpointercapture',e=>finishStick(e,false));
  look.addEventListener('pointerdown',e=>{if(!running||paused||touchLayoutEditing)return;e.preventDefault();lookPointer=e.pointerId;lookLastX=e.clientX;lookLastY=e.clientY;look.setPointerCapture(e.pointerId);});
  look.addEventListener('pointermove',e=>{
   if(e.pointerId!==lookPointer)return;e.preventDefault();
