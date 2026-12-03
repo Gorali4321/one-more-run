@@ -27,7 +27,7 @@ A browser-based third-person arena shooter with keyboard and iPad touchscreen co
 
 - Solo duel against the original rival bot.
 - Battle Royale against 8 AI rivals: loot crates, upgrade weapons, collect health and credits, and survive the shrinking storm circle. Last survivor wins.
-- Private online rooms for 2–10 players with room codes, invite links and PvP scoreboards.
+- Private online rooms for 2–10 players with room codes, invite links and PvP scoreboards. Brief disconnects reserve your player for 2 minutes and automatically rejoin the room when the same browser reconnects. A server restart or expired room still requires a new room.
 
 ## Map and loot
 
