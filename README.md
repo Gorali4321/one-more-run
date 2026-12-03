@@ -10,6 +10,7 @@ A browser-based third-person arena shooter with keyboard and iPad touchscreen co
 - Hold **FIRE**: shoot continuously
 - **JUMP**, **DASH**, **RELOAD**, **WEAPON**, **OPEN**: touch buttons
 - Top-left **EXIT**: pause, resume or leave the match
+- **LAYOUT**: open the touchscreen editor; drag FIRE / RELOAD / JUMP / DASH / WEAPON / OPEN and the movement stick, then change the selected control size with the slider. The layout is saved in this browser on this device.
 
 ### Keyboard
 - WASD: move
